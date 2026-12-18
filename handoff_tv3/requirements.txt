@@ -1,0 +1,9 @@
+transformers==4.57.6
+torch
+pillow
+numpy
+pandas
+opencv-python-headless
+streamlit
+paddlepaddle==3.2.0
+paddleocr==3.7.0
