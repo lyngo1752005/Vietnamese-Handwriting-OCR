@@ -464,10 +464,17 @@ def generate_texts(model, processor, pixel_values, num_beams=1,
     device = next(model.parameters()).device
     pixel_values = pixel_values.to(device)
 
+    # Bật KV-cache cho decoder khi suy luận để tránh tính lại toàn bộ token trước đó
+    if hasattr(model.config, "use_cache"):
+        model.config.use_cache = True
+    if hasattr(model.config, "decoder") and hasattr(model.config.decoder, "use_cache"):
+        model.config.decoder.use_cache = True
+
     gen_kwargs = dict(
         max_new_tokens=max_new_tokens,
         num_beams=num_beams,
         do_sample=False,
+        use_cache=True,
         return_dict_in_generate=True,
         output_scores=with_scores,
     )
@@ -523,12 +530,43 @@ def generate_texts(model, processor, pixel_values, num_beams=1,
     return results
 
 
-def recognize_images(model, processor, images, batch_size=16, num_beams=1,
-                     max_new_tokens=128, amp_dtype=None):
-    """Nhận dạng danh sách ảnh PIL (dùng cho T11 / pipeline T15)."""
+def recognize_images(model, processor, images, batch_size=8, num_beams=1,
+                     max_new_tokens=128, amp_dtype=None, bucket_by_width=True):
+    """Nhận dạng danh sách ảnh PIL (dùng cho T11 / pipeline T15).
+
+    Khi bucket_by_width=True và có nhiều dòng hơn batch_size, các ảnh được gom
+    theo tỷ lệ rộng/cao tương đồng để giảm đệm/chờ giữa dòng ngắn và dòng dài,
+    sau đó trả kết quả về đúng thứ tự ban đầu.
+    """
+    if not images:
+        return []
+
+    pil_images = [img.convert("RGB") for img in images]
+    n = len(pil_images)
+    batch_size = max(1, int(batch_size))
+
+    if bucket_by_width and n > batch_size:
+        order = sorted(
+            range(n),
+            key=lambda i: pil_images[i].width / max(pil_images[i].height, 1),
+        )
+        ordered_images = [pil_images[i] for i in order]
+        ordered_results = []
+        for start in range(0, n, batch_size):
+            chunk = ordered_images[start:start + batch_size]
+            pv = processor(images=chunk, return_tensors="pt").pixel_values
+            ordered_results.extend(generate_texts(
+                model, processor, pv, num_beams=num_beams,
+                max_new_tokens=max_new_tokens, amp_dtype=amp_dtype,
+            ))
+        results = [None] * n
+        for idx, res in zip(order, ordered_results):
+            results[idx] = res
+        return results
+
     results = []
-    for start in range(0, len(images), batch_size):
-        chunk = [img.convert("RGB") for img in images[start:start + batch_size]]
+    for start in range(0, n, batch_size):
+        chunk = pil_images[start:start + batch_size]
         pv = processor(images=chunk, return_tensors="pt").pixel_values
         results.extend(generate_texts(
             model, processor, pv, num_beams=num_beams,

@@ -21,6 +21,7 @@ import os
 import tempfile
 
 import cv2
+import numpy as np
 
 _mo_hinh_dinh_huong = None
 
@@ -101,61 +102,90 @@ def auto_orient_image(image, min_confidence=0.75, model=None):
                 pass
 
 
-def deskew_image(image):
+def deskew_image(image, max_angle=12.0):
     """
-    Chỉnh độ nghiêng của ảnh.
+    Chỉnh độ nghiêng nhỏ của dòng chữ mà không xoay nhầm ảnh ngang/dọc.
 
-    Tham số:
-        image: Ảnh BGR dạng NumPy array, thường lấy từ cv2.imread().
-
-    Trả về:
-        Ảnh sau khi chỉnh nghiêng. Nếu không tìm thấy vùng chữ hoặc góc
-        nghiêng rất nhỏ thì trả về bản sao của ảnh ban đầu.
+    Sử dụng adaptive threshold + nối ngang (morphological close) + lọc các
+    contour thuôn dài giống dòng chữ để tính góc nghiêng trung vị.
     """
     if image is None:
         raise ValueError("Ảnh đầu vào không hợp lệ hoặc đang là None.")
 
+    h, w = image.shape[:2]
+    if h == 0 or w == 0:
+        return image.copy()
+
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-    # Nhị phân hóa để xác định vùng chữ
-    _, binary = cv2.threshold(
+    binary = cv2.adaptiveThreshold(
         gray,
-        0,
         255,
-        cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        31,
+        15,
     )
 
-    coords = cv2.findNonZero(binary)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 3))
+    connected = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
 
-    if coords is None:
-        return image.copy()
-
-    angle = cv2.minAreaRect(coords)[-1]
-
-    if angle < -45:
-        angle = -(90 + angle)
-    else:
-        angle = -angle
-
-    # Tránh xoay khi góc quá nhỏ
-    if abs(angle) < 0.3:
-        return image.copy()
-
-    h, w = image.shape[:2]
-    center = (w // 2, h // 2)
-
-    matrix = cv2.getRotationMatrix2D(
-        center,
-        angle,
-        1.0
+    contours, _ = cv2.findContours(
+        connected,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE,
     )
+
+    max_area = 0.25 * (h * w)
+    angles = []
+    weights = []
+
+    for cnt in contours:
+        area = cv2.contourArea(cnt)
+        if area < 80 or area > max_area:
+            continue
+
+        (_, _), (rw, rh), raw_angle = cv2.minAreaRect(cnt)
+        if rw < 1 or rh < 1:
+            continue
+
+        aspect = max(rw, rh) / max(min(rw, rh), 1e-5)
+        if aspect < 1.8:
+            continue
+
+        skew = (raw_angle - 90.0) if rw < rh else raw_angle
+        if skew > 45.0:
+            skew -= 90.0
+        elif skew < -45.0:
+            skew += 90.0
+
+        if abs(skew) <= max_angle:
+            angles.append(skew)
+            weights.append(area)
+
+    if not angles:
+        return image.copy()
+
+    order = np.argsort(angles)
+    sorted_angles = np.asarray(angles, dtype=np.float64)[order]
+    sorted_weights = np.asarray(weights, dtype=np.float64)[order]
+    cum_weights = np.cumsum(sorted_weights)
+    median_angle = float(
+        sorted_angles[np.searchsorted(cum_weights, 0.5 * cum_weights[-1])]
+    )
+
+    if abs(median_angle) < 0.5 or abs(median_angle) > max_angle:
+        return image.copy()
+
+    center = (w / 2.0, h / 2.0)
+    matrix = cv2.getRotationMatrix2D(center, median_angle, 1.0)
 
     rotated = cv2.warpAffine(
         image,
         matrix,
         (w, h),
         flags=cv2.INTER_CUBIC,
-        borderMode=cv2.BORDER_REPLICATE
+        borderMode=cv2.BORDER_REPLICATE,
     )
 
     return rotated

@@ -45,7 +45,12 @@ def tai_mo_hinh_detection(device="cpu"):
         _mo_hinh_detection = TextDetection(
             model_name="PP-OCRv5_mobile_det",
             device=device,
-            enable_mkldnn=False
+            enable_mkldnn=False,
+            limit_side_len=1280,
+            limit_type="max",
+            thresh=0.25,
+            box_thresh=0.40,
+            unclip_ratio=1.12,
         )
     return _mo_hinh_detection
 
@@ -88,14 +93,22 @@ def phat_hien_vung_chu(anh_dau_vao, mo_hinh=None):
                 poly = np.asarray(poly)
                 x1, y1 = poly.min(axis=0)
                 x2, y2 = poly.max(axis=0)
+                if (x2 - x1) < 8 or (y2 - y1) < 8:
+                    continue
+                poly_pts = (
+                    [[float(pt[0]), float(pt[1])] for pt in poly]
+                    if len(poly) >= 4
+                    else None
+                )
                 cac_vung.append({
                     "vung_id": len(cac_vung) + 1,
                     "x1": int(x1), "y1": int(y1),
                     "x2": int(x2), "y2": int(y2),
-                    "do_tin_cay": float(scores[i]) if i < len(scores) else None
+                    "do_tin_cay": float(scores[i]) if i < len(scores) else None,
+                    "poly": poly_pts,
                 })
         return pd.DataFrame(cac_vung, columns=[
-            "vung_id", "x1", "y1", "x2", "y2", "do_tin_cay"
+            "vung_id", "x1", "y1", "x2", "y2", "do_tin_cay", "poly"
         ])
     finally:
         if can_xoa:

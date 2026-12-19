@@ -4,7 +4,7 @@ from io import BytesIO
 import fitz
 import requests
 import streamlit as st
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 # =====================================================
 # 1. CẤU HÌNH HỆ THỐNG
@@ -379,6 +379,30 @@ def apply_manual_rotation(pil_image: Image.Image, rotation_deg: int) -> Image.Im
     return pil_image
 
 
+def draw_line_boxes_overlay(pil_image: Image.Image, line_boxes: list[dict], ai_rotation: int = 0) -> Image.Image:
+    """Vẽ khung đa giác/chữ nhật các dòng đã tách lên bản sao ảnh để kiểm tra trực quan."""
+    overlay = apply_manual_rotation(pil_image, ai_rotation).convert("RGB").copy()
+    draw = ImageDraw.Draw(overlay)
+    for item in line_boxes:
+        idx = item.get("line_index", "")
+        poly = item.get("poly")
+        bbox = item.get("bbox")
+        if poly and len(poly) >= 4:
+            pts = [(float(p[0]), float(p[1])) for p in poly]
+            draw.polygon(pts, outline="#DC2626", width=4)
+            lx = min(p[0] for p in pts)
+            ly = max(4.0, min(p[1] for p in pts) - 26.0)
+        elif bbox and len(bbox) == 4:
+            x1, y1, x2, y2 = [float(v) for v in bbox]
+            draw.rectangle([x1, y1, x2, y2], outline="#DC2626", width=4)
+            lx, ly = x1, max(4.0, y1 - 26.0)
+        else:
+            continue
+        draw.rectangle([lx, ly, lx + 30, ly + 24], fill="#2563EB")
+        draw.text((lx + 8, ly + 5), str(idx), fill="#FFFFFF")
+    return overlay
+
+
 def orientation_label(width: int, height: int) -> str:
     if width > height * 1.05:
         return "Khổ ngang"
@@ -740,6 +764,17 @@ if uploaded_file is not None:
                     "và hỗ trợ hiệu chỉnh chính tả bằng **ViT5**."
                 )
 
+                ocr_mode_choice = st.radio(
+                    "Chế độ nhận diện TrOCR",
+                    options=[
+                        "⚡ Nhanh (Beam 1 — khuyến nghị cho nhiều dòng)",
+                        "🎯 Chính xác cao (Beam 4 — chậm hơn)",
+                    ],
+                    index=0,
+                    help="Chế độ Nhanh dùng greedy decoding (num_beams=1) kết hợp KV-cache giúp nhanh hơn ~2–4× trên CPU.",
+                )
+                fast_mode = ocr_mode_choice.startswith("⚡")
+
                 auto_orient = st.checkbox(
                     "Tự động xoay đúng chiều chữ bằng AI (0° / 90° / 180° / 270°)",
                     key="auto_orient_enabled",
@@ -777,7 +812,10 @@ if uploaded_file is not None:
                             api_response = requests.post(
                                 f"{API_URL}/recognize",
                                 files={"file": (upload_name, upload_bytes, upload_mime)},
-                                data={"auto_orient": str(auto_orient).lower()},
+                                data={
+                                    "auto_orient": str(auto_orient).lower(),
+                                    "fast_mode": str(fast_mode).lower(),
+                                },
                                 timeout=300,
                             )
 
@@ -817,19 +855,37 @@ if uploaded_file is not None:
                 pages = ocr_result.get("pages", [])
                 total_lines = sum(len(p.get("line_texts", [])) for p in pages)
                 ai_rot = ocr_result.get("applied_rotation", 0) or 0
+                ocr_secs = ocr_result.get("ocr_seconds")
+                first_page_boxes = pages[0].get("line_boxes", []) if pages else []
 
                 with st.container(border=True):
                     st.markdown(
                         '<div class="section-title">📊 Tóm tắt kết quả</div>',
                         unsafe_allow_html=True,
                     )
-                    s1, s2, s3 = st.columns(3)
-                    s1.metric("Số trang", ocr_result.get("page_count", len(pages) or 1))
-                    s2.metric("Số dòng", total_lines)
-                    s3.metric("AI xoay", f"{ai_rot}°" if ai_rot else "Không")
+                    r1c1, r1c2 = st.columns(2)
+                    r1c1.metric("Số trang", ocr_result.get("page_count", len(pages) or 1))
+                    r1c2.metric("Số dòng", total_lines)
+
+                    r2c1, r2c2 = st.columns(2)
+                    r2c1.metric("AI xoay", f"{ai_rot}°" if ai_rot else "Không")
+                    r2c2.metric(
+                        "Thời gian TrOCR",
+                        f"{ocr_secs:.2f}s" if ocr_secs is not None else "—",
+                    )
 
                     if ai_rot:
                         st.info(f"AI đã tự xoay ảnh {ai_rot}° ngược chiều kim đồng hồ để đọc đúng chiều chữ.")
+
+                    if preview_image is not None and first_page_boxes:
+                        with st.expander("🔍 Xem khung tách dòng đã phát hiện"):
+                            overlay_img = draw_line_boxes_overlay(
+                                preview_image, first_page_boxes, ai_rotation=ai_rot
+                            )
+                            st.image(
+                                overlay_img,
+                                caption=f"Phát hiện {len(first_page_boxes)} dòng (số thứ tự đọc 1 → {len(first_page_boxes)})",
+                            )
 
                     all_lines = [
                         line for p in pages for line in p.get("line_texts", []) if line.strip()
@@ -886,17 +942,21 @@ if uploaded_file is not None:
                     st.markdown("#### Văn bản sau hiệu chỉnh (AI)")
                     st.caption("Giữ nguyên số, tên riêng và chữ viết tắt bạn đánh dấu bảo vệ.")
 
-                    with st.expander("🛡️ Từ khóa cần bảo vệ (tùy chọn)"):
+                    with st.expander("🛡️ Từ khóa cần bảo vệ (tự động + tùy chọn bổ sung)"):
+                        st.caption(
+                            "Hệ thống đã **tự động bảo vệ** số, chữ viết tắt in hoa và tên riêng tiếng Việt phổ biến. "
+                            "Chỉ cần nhập thêm bên dưới nếu muốn khóa thêm từ đặc biệt (không phân biệt hoa/thường)."
+                        )
                         protected_names_input = st.text_input(
-                            "Tên riêng cần bảo vệ (ngăn cách bằng dấu phẩy)",
-                            placeholder="Ví dụ: Nguyễn An, Hà Nội",
+                            "Tên riêng bổ sung (ngăn cách bằng dấu phẩy)",
+                            placeholder="Ví dụ: Max, Ngô khánh Ly",
                         )
                         protected_numbers_input = st.text_input(
-                            "Số cần bảo vệ (ngăn cách bằng dấu phẩy)",
+                            "Số bổ sung (ngăn cách bằng dấu phẩy)",
                             placeholder="Ví dụ: 2026, 150000",
                         )
                         protected_abbreviations_input = st.text_input(
-                            "Chữ viết tắt cần bảo vệ (ngăn cách bằng dấu phẩy)",
+                            "Chữ viết tắt bổ sung (ngăn cách bằng dấu phẩy)",
                             placeholder="Ví dụ: UBND, TP.HCM",
                         )
 
@@ -975,6 +1035,20 @@ if uploaded_file is not None:
                                     "Kết quả không đạt kiểm tra. Giữ văn bản OCR gốc.",
                                 )
                             )
+
+                        protected_list = correction_info.get("protected_terms", [])
+                        if protected_list:
+                            unique_prot = list(dict.fromkeys(protected_list))
+                            st.caption("🛡️ Đang bảo vệ: " + ", ".join(f"`{t}`" for t in unique_prot))
+
+                        changes = correction_info.get("changes", [])
+                        if changes:
+                            with st.expander(f"🔎 Xem {len(changes)} điểm ViT5 đã chỉnh sửa"):
+                                for ch in changes:
+                                    orig_s = ch.get("original", "")
+                                    corr_s = ch.get("corrected", "")
+                                    if orig_s.strip() or corr_s.strip():
+                                        st.markdown(f"- `{orig_s}` → **`{corr_s}`**")
 
                         validation_errors = correction_info.get("validation_errors", [])
                         if validation_errors:

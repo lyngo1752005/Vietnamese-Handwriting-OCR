@@ -49,6 +49,7 @@ import argparse
 import json
 import sys
 import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -92,13 +93,34 @@ class LineRecognizer:
     """Nạp checkpoint + processor MỘT lần, nhận dạng theo batch."""
 
     def __init__(self, checkpoint, device=None, num_beams=1, max_new_tokens=128,
-                 batch_size=16, use_amp=True, suspicious_threshold=None,
-                 suspicious_score="confidence"):
+                 batch_size=8, use_amp=True, suspicious_threshold=None,
+                 suspicious_score="confidence", quantize_int8=False):
         import torch
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.checkpoint = str(checkpoint)
         self.processor, self.model = ru.load_trocr(model_name=self.checkpoint, device=self.device)
         self.model.eval()
+
+        # Bật lại KV-cache cho decoder khi inference (checkpoint có thể lưu use_cache=false)
+        if hasattr(self.model.config, "use_cache"):
+            self.model.config.use_cache = True
+        if hasattr(self.model.config, "decoder") and hasattr(self.model.config.decoder, "use_cache"):
+            self.model.config.decoder.use_cache = True
+
+        self.quantized_int8 = False
+        if quantize_int8 and self.device.type == "cpu":
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", DeprecationWarning)
+                    warnings.simplefilter("ignore", UserWarning)
+                    self.model = torch.ao.quantization.quantize_dynamic(
+                        self.model, {torch.nn.Linear}, dtype=torch.qint8
+                    )
+                self.model.eval()
+                self.quantized_int8 = True
+            except Exception as exc:
+                print(f"[WARNING] Dynamic INT8 quantization failed, falling back to FP32: {exc}")
+
         self.num_beams = int(num_beams)
         self.max_new_tokens = int(max_new_tokens)
         self.batch_size = int(batch_size)
@@ -125,15 +147,19 @@ class LineRecognizer:
     def model_info(self):
         return {"checkpoint": self.checkpoint, "num_beams": self.num_beams,
                 "max_new_tokens": self.max_new_tokens,
+                "batch_size": self.batch_size,
+                "quantized_int8": self.quantized_int8,
                 "suspicious_threshold": self.suspicious_threshold,
                 "suspicious_score": self.suspicious_score,
                 "recognizer_version": RECOGNIZER_VERSION}
 
     # ---------- nhận dạng ảnh ----------
-    def recognize_images(self, images, bgr=True):
+    def recognize_images(self, images, bgr=True, num_beams=None, max_new_tokens=None):
         pil = [_to_pil(im, bgr=bgr) for im in images]
+        beams = self.num_beams if num_beams is None else int(num_beams)
+        max_tok = self.max_new_tokens if max_new_tokens is None else int(max_new_tokens)
         outs = ft.recognize_images(self.model, self.processor, pil, batch_size=self.batch_size,
-                                   num_beams=self.num_beams, max_new_tokens=self.max_new_tokens,
+                                   num_beams=beams, max_new_tokens=max_tok,
                                    amp_dtype=self.amp_dtype)
         for o in outs:
             o["suspicious"] = self._suspicious(o)
@@ -148,14 +174,18 @@ class LineRecognizer:
         return bool(score is not None and not np.isnan(score) and score < self.suspicious_threshold)
 
     # ---------- nhận dạng một trang ----------
-    def recognize_page(self, lines, page_id=None, page_size=None, bgr=True):
+    def recognize_page(self, lines, page_id=None, page_size=None, bgr=True,
+                       num_beams=None, max_new_tokens=None):
         """lines: list dict (page_to_lines của TV2, hoặc dòng metadata có crop_path/x1..y2)."""
         if not lines:
             return {"page_id": page_id, "width": page_size[0] if page_size else None,
-                    "height": page_size[1] if page_size else None, "text": "", "lines": []}
+                    "height": page_size[1] if page_size else None, "text": "", "lines": [],
+                    "seconds": 0.0}
         images = [ln["crop"] if "crop" in ln else ln["crop_path"] for ln in lines]
         t0 = time.time()
-        outs = self.recognize_images(images, bgr=bgr)
+        outs = self.recognize_images(
+            images, bgr=bgr, num_beams=num_beams, max_new_tokens=max_new_tokens
+        )
         elapsed = time.time() - t0
 
         records = []

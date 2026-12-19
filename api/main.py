@@ -63,13 +63,20 @@ def get_recognizer():
                 f"Khong tim thay file checkpoint selection: {selection_path}"
             )
 
+        quantize_env = os.getenv("TROCR_QUANTIZE_INT8", "0").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+
         recognizer = LineRecognizer.from_selection(
             selection_path,
             root=HANDOFF_DIR,
             # Checkpoint selected_final dùng beam 4 theo mặc định; API dùng
             # greedy decoding để giảm thời gian suy luận, nhất là trên CPU.
             num_beams=1,
-            batch_size=4
+            batch_size=8,
+            quantize_int8=quantize_env
         )
 
         print(
@@ -138,6 +145,7 @@ def health():
             HANDOFF_DIR / "checkpoints" / "selected_final.json"
         ).exists(),
         "ocr_loaded": recognizer is not None,
+        "ocr_quantized_int8": bool(getattr(recognizer, "quantized_int8", False)) if recognizer is not None else False,
         "detection_module": "modules.detection",
         "grouping_module": "modules.grouping",
         "correction_ready": True,
@@ -148,18 +156,28 @@ def health():
 # 5. KIỂM TRA VÀ NHẬN DIỆN ẢNH
 # =====================================================
 
-def recognize_image(image_path, ocr, auto_orient: bool = False):
+def recognize_image(
+    image_path,
+    ocr,
+    auto_orient: bool = False,
+    num_beams: int | None = None,
+    max_new_tokens: int | None = None
+):
     result = run_pipeline(
         str(image_path),
         ocr,
-        auto_orient=auto_orient
+        auto_orient=auto_orient,
+        num_beams=num_beams,
+        max_new_tokens=max_new_tokens
     )
 
     return {
         "faithful_text": result.faithful_text,
         "line_texts": result.line_texts or [],
         "paragraphs": result.paragraphs or [],
-        "applied_rotation": int(result.applied_rotation or 0)
+        "applied_rotation": int(result.applied_rotation or 0),
+        "ocr_seconds": result.ocr_seconds,
+        "line_boxes": result.line_boxes or []
     }
 # =====================================================
 # 6. API NHẬN DIỆN ẢNH / PDF
@@ -168,7 +186,8 @@ def recognize_image(image_path, ocr, auto_orient: bool = False):
 @app.post("/recognize")
 async def recognize(
     file: UploadFile = File(...),
-    auto_orient: bool = Form(False)
+    auto_orient: bool = Form(False),
+    fast_mode: bool = Form(True)
 ):
 
     filename = file.filename or "uploaded_file"
@@ -196,6 +215,8 @@ async def recognize(
 
     try:
         ocr = get_recognizer()
+        num_beams = 1 if fast_mode else 4
+        max_new_tokens = 96 if fast_mode else 128
 
         # Tạo thư mục tạm, tự động xóa sau khi xử lý
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -248,14 +269,22 @@ async def recognize(
 
                         pix.save(str(image_path))
 
-                        result = recognize_image(image_path, ocr, auto_orient=auto_orient)
+                        result = recognize_image(
+                            image_path,
+                            ocr,
+                            auto_orient=auto_orient,
+                            num_beams=num_beams,
+                            max_new_tokens=max_new_tokens
+                        )
 
                         page_results.append({
                             "page_number": page_index + 1,
                             "faithful_text": result["faithful_text"],
                             "line_texts": result["line_texts"],
                             "paragraphs": result["paragraphs"],
-                            "applied_rotation": result["applied_rotation"]
+                            "applied_rotation": result["applied_rotation"],
+                            "ocr_seconds": result["ocr_seconds"],
+                            "line_boxes": result["line_boxes"]
                         })
 
                 finally:
@@ -284,14 +313,22 @@ async def recognize(
                 image_path = temp_path / "uploaded_image.png"
                 image.save(image_path)
 
-                result = recognize_image(image_path, ocr, auto_orient=auto_orient)
+                result = recognize_image(
+                    image_path,
+                    ocr,
+                    auto_orient=auto_orient,
+                    num_beams=num_beams,
+                    max_new_tokens=max_new_tokens
+                )
 
                 page_results.append({
                     "page_number": 1,
                     "faithful_text": result["faithful_text"],
                     "line_texts": result["line_texts"],
                     "paragraphs": result["paragraphs"],
-                    "applied_rotation": result["applied_rotation"]
+                    "applied_rotation": result["applied_rotation"],
+                    "ocr_seconds": result["ocr_seconds"],
+                    "line_boxes": result["line_boxes"]
                 })
 
             # -----------------------------------------
@@ -307,6 +344,10 @@ async def recognize(
                 for page in page_results
                 for paragraph in page["paragraphs"]
             ]
+            total_ocr_seconds = round(
+                sum(float(page["ocr_seconds"] or 0.0) for page in page_results),
+                3
+            )
             return {
                 "status": "success",
                 "file_name": filename,
@@ -319,6 +360,9 @@ async def recognize(
                     if len(page_results) == 1
                     else 0
                 ),
+                "ocr_mode": "fast" if fast_mode else "accurate",
+                "num_beams": num_beams,
+                "ocr_seconds": total_ocr_seconds,
                 "corrected_text": None,
                 "correction_ready": False
             }
