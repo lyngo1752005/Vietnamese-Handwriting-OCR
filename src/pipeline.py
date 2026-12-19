@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import pandas as pd
 
-from modules.preprocessing import deskew_image, denoise_image
+from modules.preprocessing import auto_orient_image, deskew_image, denoise_image
 from modules.detection import phat_hien_vung_chu
 from modules.grouping import gom_vung_thanh_dong_v2
 from modules.reconstruction import nhom_dong_thanh_doan
@@ -20,9 +20,10 @@ class OCRResult:
     line_texts: list[str] | None = None
     line_details: list[dict] | None = None
     paragraphs: list | None = None
+    applied_rotation: int = 0
 
 
-def run_pipeline(image_path: str, recognizer, segmenter=None) -> OCRResult:
+def run_pipeline(image_path: str, recognizer, segmenter=None, auto_orient: bool = True) -> OCRResult:
     """
     Quy trình:
     1. Đọc ảnh.
@@ -54,6 +55,16 @@ def run_pipeline(image_path: str, recognizer, segmenter=None) -> OCRResult:
     # DEBUG: Lưu ảnh gốc trước tiền xử lý
     cv2.imwrite("debug_original.png", image)
 
+    # Tự động xoay đúng chiều chữ (0/90/180/270°) nếu bật auto_orient
+    if auto_orient:
+        image, applied_rotation = auto_orient_image(image)
+        if applied_rotation:
+            print(f"Auto-oriented image by {applied_rotation} degrees CCW")
+    else:
+        applied_rotation = 0
+
+    height, width = image.shape[:2]
+
     # Tiền xử lý
     image = deskew_image(image)
 
@@ -61,6 +72,7 @@ def run_pipeline(image_path: str, recognizer, segmenter=None) -> OCRResult:
     cv2.imwrite("debug_after_deskew.png", image)
 
     image = denoise_image(image)
+    height, width = image.shape[:2]
 
     # DEBUG: Lưu ảnh sau Denoise
     cv2.imwrite("debug_after_denoise.png", image)
@@ -255,5 +267,6 @@ def run_pipeline(image_path: str, recognizer, segmenter=None) -> OCRResult:
         corrected_text=None,
         line_texts=line_texts,
         line_details=line_details,
-        paragraphs=paragraphs
+        paragraphs=paragraphs,
+        applied_rotation=applied_rotation
     )

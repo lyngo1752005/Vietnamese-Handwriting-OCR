@@ -1,12 +1,13 @@
 import os
 import sys
 import tempfile
+from io import BytesIO
 from pathlib import Path
 
 import fitz
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
@@ -139,23 +140,28 @@ def health():
 # 5. KIỂM TRA VÀ NHẬN DIỆN ẢNH
 # =====================================================
 
-def recognize_image(image_path, ocr):
+def recognize_image(image_path, ocr, auto_orient: bool = True):
     result = run_pipeline(
         str(image_path),
-        ocr
+        ocr,
+        auto_orient=auto_orient
     )
 
     return {
         "faithful_text": result.faithful_text,
         "line_texts": result.line_texts or [],
-        "paragraphs": result.paragraphs or []
+        "paragraphs": result.paragraphs or [],
+        "applied_rotation": int(result.applied_rotation or 0)
     }
 # =====================================================
 # 6. API NHẬN DIỆN ẢNH / PDF
 # =====================================================
 
 @app.post("/recognize")
-async def recognize(file: UploadFile = File(...)):
+async def recognize(
+    file: UploadFile = File(...),
+    auto_orient: bool = Form(True)
+):
 
     filename = file.filename or "uploaded_file"
     extension = Path(filename).suffix.lower()
@@ -234,13 +240,14 @@ async def recognize(file: UploadFile = File(...)):
 
                         pix.save(str(image_path))
 
-                        result = recognize_image(image_path, ocr)
+                        result = recognize_image(image_path, ocr, auto_orient=auto_orient)
 
                         page_results.append({
                             "page_number": page_index + 1,
                             "faithful_text": result["faithful_text"],
                             "line_texts": result["line_texts"],
-                            "paragraphs": result["paragraphs"]
+                            "paragraphs": result["paragraphs"],
+                            "applied_rotation": result["applied_rotation"]
                         })
 
                 finally:
@@ -253,13 +260,11 @@ async def recognize(file: UploadFile = File(...)):
             else:
 
                 try:
-                    image = Image.open(
-                        __import__("io").BytesIO(file_bytes)
-                    )
+                    image = Image.open(BytesIO(file_bytes))
                     image.verify()
 
-                    image = Image.open(
-                        __import__("io").BytesIO(file_bytes)
+                    image = ImageOps.exif_transpose(
+                        Image.open(BytesIO(file_bytes))
                     ).convert("RGB")
 
                 except (UnidentifiedImageError, OSError):
@@ -271,13 +276,14 @@ async def recognize(file: UploadFile = File(...)):
                 image_path = temp_path / "uploaded_image.png"
                 image.save(image_path)
 
-                result = recognize_image(image_path, ocr)
+                result = recognize_image(image_path, ocr, auto_orient=auto_orient)
 
                 page_results.append({
                     "page_number": 1,
                     "faithful_text": result["faithful_text"],
                     "line_texts": result["line_texts"],
-                    "paragraphs": result["paragraphs"]
+                    "paragraphs": result["paragraphs"],
+                    "applied_rotation": result["applied_rotation"]
                 })
 
             # -----------------------------------------
@@ -300,6 +306,11 @@ async def recognize(file: UploadFile = File(...)):
                 "faithful_text": faithful_text,
                 "pages": page_results,
                 "paragraphs": paragraphs,
+                "applied_rotation": (
+                    page_results[0]["applied_rotation"]
+                    if len(page_results) == 1
+                    else 0
+                ),
                 "corrected_text": None,
                 "correction_ready": False
             }
