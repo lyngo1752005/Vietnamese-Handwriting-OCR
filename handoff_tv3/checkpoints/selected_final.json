@@ -1,0 +1,132 @@
+{
+  "name": "base_v2_aug · beam 4",
+  "checkpoint": "checkpoints/t21/base_v2_aug/best",
+  "validation_predictions": "reports/t21_augment/base_v2_aug/pred_clean_new.csv",
+  "validation": {
+    "samples": 1133,
+    "CER": 0.051753382509565696,
+    "WER": 0.1314804310833806,
+    "CER_no_diacritics": 0.0431409674832025,
+    "exact_match": 0.26919682259488087,
+    "diacritic_share_of_char_errors": 0.1664126016260163,
+    "word_errors": 2325,
+    "word_diacritic_only_share": 0.1724731182795699,
+    "word_case_only_share": 0.0567741935483871,
+    "word_punct_only_share": 0.04774193548387097,
+    "word_other_sub_share": 0.6129032258064516,
+    "word_deletion_share": 0.06193548387096774,
+    "word_insertion_share": 0.04817204301075269,
+    "lines_with_digits": 206,
+    "digit_lines_exact": 0.8252427184466019,
+    "digit_CER": 0.0625,
+    "hallucinated_digit_lines": 5,
+    "abbreviations": 171,
+    "abbreviation_recall": 0.9181286549707602
+  },
+  "selected_by": "T21",
+  "date": "2026-12-11",
+  "num_beams": 4,
+  "max_new_tokens": 128,
+  "suspicious_score": "confidence",
+  "suspicious_threshold": 0.9674270105361938,
+  "rule": "Mô hình augmentation thay v1 chỉ khi CER validation sạch thấp hơn ≥ 0,1 điểm % và 'dòng có số đúng hết' không kém quá 2 điểm %",
+  "ablation": [
+    {
+      "cấu hình": "v1 · sạch",
+      "CER %": 5.79,
+      "WER %": 15.07,
+      "CER bỏ dấu %": 4.83,
+      "khớp tuyệt đối %": 23.83,
+      "lỗi từ chỉ do dấu %": 16.64,
+      "dòng có số đúng hết %": 82.52,
+      "CER trên chữ số %": 7.58,
+      "recall viết tắt %": 88.3
+    },
+    {
+      "cấu hình": "base_v2_aug · sạch",
+      "CER %": 5.18,
+      "WER %": 13.15,
+      "CER bỏ dấu %": 4.31,
+      "khớp tuyệt đối %": 26.92,
+      "lỗi từ chỉ do dấu %": 17.25,
+      "dòng có số đúng hết %": 82.52,
+      "CER trên chữ số %": 6.25,
+      "recall viết tắt %": 91.81
+    },
+    {
+      "cấu hình": "v1 · biến dạng",
+      "CER %": 6.23,
+      "WER %": 15.93,
+      "CER bỏ dấu %": 5.17,
+      "khớp tuyệt đối %": 21.89,
+      "lỗi từ chỉ do dấu %": 16.2,
+      "dòng có số đúng hết %": 81.55,
+      "CER trên chữ số %": 7.58,
+      "recall viết tắt %": 88.89
+    },
+    {
+      "cấu hình": "base_v2_aug · biến dạng",
+      "CER %": 5.36,
+      "WER %": 13.7,
+      "CER bỏ dấu %": 4.47,
+      "khớp tuyệt đối %": 25.15,
+      "lỗi từ chỉ do dấu %": 17.08,
+      "dòng có số đúng hết %": 83.98,
+      "CER trên chữ số %": 6.15,
+      "recall viết tắt %": 91.23
+    }
+  ],
+  "augment_mode": "from_pretrained",
+  "augment_params": {
+    "max_rotation": 2.0,
+    "p_rotation": 0.5,
+    "p_padding": 0.5,
+    "max_pad_ratio": 0.15,
+    "p_blur": 0.3,
+    "max_blur_radius": 1.0,
+    "p_color": 0.5,
+    "color_range": [
+      0.75,
+      1.25
+    ]
+  },
+  "test_used": false,
+  "calibration": {
+    "score": "confidence",
+    "threshold": 0.9674270105361938,
+    "bad_line_cer": 0.1,
+    "target_recall": 0.8,
+    "validation": {
+      "flagged_%": 27.007943512797883,
+      "recall_%": 81.60919540229885,
+      "precision_%": 46.40522875816993,
+      "char_errors_covered_%": 60.54369918699187
+    },
+    "cross_writer": [
+      {
+        "chọn trên nửa": 0,
+        "đo trên nửa": 1,
+        "threshold": 0.9604085004329681,
+        "flagged_%": 12.121212121212121,
+        "recall_%": 48.0,
+        "precision_%": 35.294117647058826,
+        "char_errors_covered_%": 27.997179125528927
+      },
+      {
+        "chọn trên nửa": 1,
+        "đo trên nửa": 0,
+        "threshold": 0.9782914996147155,
+        "flagged_%": 48.07692307692308,
+        "recall_%": 94.35483870967742,
+        "precision_%": 42.54545454545455,
+        "char_errors_covered_%": 82.04924543288324
+      }
+    ],
+    "auc": {
+      "confidence": 0.891949228722448,
+      "min_token_prob": 0.5
+    },
+    "ece_confidence_vs_exact": 0.7064362471333037,
+    "date": "2026-12-11"
+  }
+}

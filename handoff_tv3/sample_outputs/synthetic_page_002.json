@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "document_id": "synthetic_page_002",
+  "created_at": "2026-12-18T00:24:24+00:00",
+  "model": {
+    "checkpoint": "/content/drive/MyDrive/Vietnamese-Handwriting-OCR/checkpoints/t21/base_v2_aug/best",
+    "num_beams": 4,
+    "max_new_tokens": 128,
+    "suspicious_threshold": 0.9674270105361938,
+    "suspicious_score": "confidence",
+    "recognizer_version": "1.1.0"
+  },
+  "pages": [
+    {
+      "page_id": "synthetic_page_002",
+      "width": null,
+      "height": null,
+      "text": "là thất bại, chỉ là khi thành công - bị - trì - hoãn mà thôi. Cuộc sống vẫn chào đón họ với\nChâu Á với châu Âu, châu Úc với Trung Đông. Giao lưu quốc tế thuận\nnghiên cứu quán triệt nghị quyết Hội nghị lần 9 Ban Chấp hành Trung\nTuy nhiên, theo các lao động này, bảy tháng qua họ chỉ có việc làm ít ngày, không có lương, bị\ncó đến bốn địa điểm bán thú rừng sống, nhưng muốn rõ cứ vào quán nhậu hỏi.",
+      "lines": [
+        {
+          "line_id": 1,
+          "reading_order": 1,
+          "bbox": [
+            86,
+            33,
+            2020,
+            290
+          ],
+          "text": "là thất bại, chỉ là khi thành công - bị - trì - hoãn mà thôi. Cuộc sống vẫn chào đón họ với",
+          "confidence": 0.9896,
+          "min_token_prob": null,
+          "n_tokens": 79,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 2,
+          "reading_order": 2,
+          "bbox": [
+            101,
+            233,
+            2016,
+            447
+          ],
+          "text": "Châu Á với châu Âu, châu Úc với Trung Đông. Giao lưu quốc tế thuận",
+          "confidence": 0.9933,
+          "min_token_prob": null,
+          "n_tokens": 58,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 3,
+          "reading_order": 3,
+          "bbox": [
+            105,
+            380,
+            2036,
+            634
+          ],
+          "text": "nghiên cứu quán triệt nghị quyết Hội nghị lần 9 Ban Chấp hành Trung",
+          "confidence": 0.9997,
+          "min_token_prob": null,
+          "n_tokens": 58,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 4,
+          "reading_order": 4,
+          "bbox": [
+            113,
+            610,
+            2034,
+            774
+          ],
+          "text": "Tuy nhiên, theo các lao động này, bảy tháng qua họ chỉ có việc làm ít ngày, không có lương, bị",
+          "confidence": 0.9997,
+          "min_token_prob": null,
+          "n_tokens": 77,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 5,
+          "reading_order": 5,
+          "bbox": [
+            115,
+            747,
+            2044,
+            985
+          ],
+          "text": "có đến bốn địa điểm bán thú rừng sống, nhưng muốn rõ cứ vào quán nhậu hỏi.",
+          "confidence": 0.991,
+          "min_token_prob": null,
+          "n_tokens": 77,
+          "hit_max_tokens": false,
+          "suspicious": false
+        }
+      ],
+      "seconds": 10.879
+    }
+  ]
+}

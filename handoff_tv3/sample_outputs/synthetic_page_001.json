@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "document_id": "synthetic_page_001",
+  "created_at": "2026-12-18T00:24:12+00:00",
+  "model": {
+    "checkpoint": "/content/drive/MyDrive/Vietnamese-Handwriting-OCR/checkpoints/t21/base_v2_aug/best",
+    "num_beams": 4,
+    "max_new_tokens": 128,
+    "suspicious_threshold": 0.9674270105361938,
+    "suspicious_score": "confidence",
+    "recognizer_version": "1.1.0"
+  },
+  "pages": [
+    {
+      "page_id": "synthetic_page_001",
+      "width": null,
+      "height": null,
+      "text": "khi ấy sóng vẫn rất lớn, tàu tiếp tục bị nghiêng lắc dữ dội hơn,\nvới giá cao hơn khi xuất khẩu đi một số nơi trong khu vực như Hong Kong và\ncòn thì tách ra tiếp tục điều tra làm rõ \", ông Nguyễn Thành Thượng trả lỗi Chiều 31 - 3, Cơ\nvà cũng là bản chất của thành công.\nÔng Hà Văn Dũng, Giám đốc Sở Giao thông công chánh, đề gọi đưa vào chứng trình công túc",
+      "lines": [
+        {
+          "line_id": 1,
+          "reading_order": 1,
+          "bbox": [
+            90,
+            49,
+            2046,
+            291
+          ],
+          "text": "khi ấy sóng vẫn rất lớn, tàu tiếp tục bị nghiêng lắc dữ dội hơn,",
+          "confidence": 0.9928,
+          "min_token_prob": null,
+          "n_tokens": 68,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 2,
+          "reading_order": 2,
+          "bbox": [
+            92,
+            249,
+            2046,
+            483
+          ],
+          "text": "với giá cao hơn khi xuất khẩu đi một số nơi trong khu vực như Hong Kong và",
+          "confidence": 0.9992,
+          "min_token_prob": null,
+          "n_tokens": 62,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 3,
+          "reading_order": 3,
+          "bbox": [
+            104,
+            482,
+            2031,
+            629
+          ],
+          "text": "còn thì tách ra tiếp tục điều tra làm rõ \", ông Nguyễn Thành Thượng trả lỗi Chiều 31 - 3, Cơ",
+          "confidence": 0.988,
+          "min_token_prob": null,
+          "n_tokens": 79,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 4,
+          "reading_order": 4,
+          "bbox": [
+            94,
+            621,
+            2033,
+            889
+          ],
+          "text": "và cũng là bản chất của thành công.",
+          "confidence": 0.9995,
+          "min_token_prob": null,
+          "n_tokens": 33,
+          "hit_max_tokens": false,
+          "suspicious": false
+        },
+        {
+          "line_id": 5,
+          "reading_order": 5,
+          "bbox": [
+            139,
+            906,
+            2022,
+            1062
+          ],
+          "text": "Ông Hà Văn Dũng, Giám đốc Sở Giao thông công chánh, đề gọi đưa vào chứng trình công túc",
+          "confidence": 0.9656,
+          "min_token_prob": null,
+          "n_tokens": 75,
+          "hit_max_tokens": false,
+          "suspicious": true
+        }
+      ],
+      "seconds": 19.039
+    }
+  ]
+}

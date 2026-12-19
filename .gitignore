@@ -1,12 +1,17 @@
+
 # Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+venv/
+
+# Environment
 .env
 .env.*
 !.env.example
-# Data, checkpoints, exports
+
+# Data
 /data/raw/*
 /data/processed/*
 /data/annotations/*
@@ -14,16 +19,40 @@ __pycache__/
 !/data/processed/.gitkeep
 !/data/annotations/.gitkeep
 !/data/annotations/example_lines.csv
+
+# ViT5 model
 /models/*
 !/models/.gitkeep
+!/models/vit5_oof_v1_best/
+!/models/vit5_oof_v1_best/**
+/models/vit5_oof_v1_best/training_args.bin
+
+# TrOCR model: keep selected checkpoint
+/handoff_tv3/checkpoints/*
+!/handoff_tv3/checkpoints/selected_final.json
+!/handoff_tv3/checkpoints/t21/
+/handoff_tv3/checkpoints/t21/*
+!/handoff_tv3/checkpoints/t21/base_v2_aug/
+/handoff_tv3/checkpoints/t21/base_v2_aug/*
+!/handoff_tv3/checkpoints/t21/base_v2_aug/best/
+!/handoff_tv3/checkpoints/t21/base_v2_aug/best/**
+
+# Outputs
 /outputs/*
 !/outputs/.gitkeep
+
+# Training checkpoints
 /runs/
-*.pt
-*.pth
-*.ckpt
-*.safetensors
+
 # IDE
 .vscode/
 .idea/
 .DS_Store
+# Installer
+git-lfs-windows-v3.8.1.exe
+# Debug images
+debug_crop_line_1.png
+debug_detection.png
+
+# Validation predictions
+/handoff_tv3/checkpoints/t21/base_v2_aug/best/val_subset_predictions.csv
