@@ -450,7 +450,7 @@ def _rotate_reset():
 
 # Khởi tạo giá trị mặc định trong session_state
 st.session_state.setdefault("rotation_deg", 0)
-st.session_state.setdefault("auto_orient_enabled", True)
+st.session_state.setdefault("auto_orient_enabled", False)
 
 
 # =====================================================

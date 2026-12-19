@@ -66,9 +66,17 @@ def get_recognizer():
         recognizer = LineRecognizer.from_selection(
             selection_path,
             root=HANDOFF_DIR,
+            # Checkpoint selected_final dùng beam 4 theo mặc định; API dùng
+            # greedy decoding để giảm thời gian suy luận, nhất là trên CPU.
+            num_beams=1,
             batch_size=4
         )
 
+        print(
+            f"TrOCR ready | device={recognizer.device} | "
+            f"beams={recognizer.num_beams} | batch={recognizer.batch_size}",
+            flush=True
+        )
         print("Da khoi tao TrOCR fine-tuned!")
 
     return recognizer
@@ -140,7 +148,7 @@ def health():
 # 5. KIỂM TRA VÀ NHẬN DIỆN ẢNH
 # =====================================================
 
-def recognize_image(image_path, ocr, auto_orient: bool = True):
+def recognize_image(image_path, ocr, auto_orient: bool = False):
     result = run_pipeline(
         str(image_path),
         ocr,
@@ -160,7 +168,7 @@ def recognize_image(image_path, ocr, auto_orient: bool = True):
 @app.post("/recognize")
 async def recognize(
     file: UploadFile = File(...),
-    auto_orient: bool = Form(True)
+    auto_orient: bool = Form(False)
 ):
 
     filename = file.filename or "uploaded_file"

@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import os
 
 import cv2
 import pandas as pd
@@ -23,7 +24,7 @@ class OCRResult:
     applied_rotation: int = 0
 
 
-def run_pipeline(image_path: str, recognizer, segmenter=None, auto_orient: bool = True) -> OCRResult:
+def run_pipeline(image_path: str, recognizer, segmenter=None, auto_orient: bool = False) -> OCRResult:
     """
     Quy trình:
     1. Đọc ảnh.
@@ -65,13 +66,16 @@ def run_pipeline(image_path: str, recognizer, segmenter=None, auto_orient: bool 
 
     height, width = image.shape[:2]
 
-    # Tiền xử lý
-    image = deskew_image(image)
+    # Chữ viết tay dễ làm deskew ước lượng sai góc; chỉ bật theo yêu cầu.
+    if os.getenv("OCR_DESKEW", "0") == "1":
+        image = deskew_image(image)
 
     # DEBUG: Lưu ảnh sau Deskew
     cv2.imwrite("debug_after_deskew.png", image)
 
-    image = denoise_image(image)
+    # Chỉ khử nhiễu khi cần; NLM không còn chạy mặc định trong pipeline.
+    if os.getenv("OCR_DENOISE", "0") == "1":
+        image = denoise_image(image)
     height, width = image.shape[:2]
 
     # DEBUG: Lưu ảnh sau Denoise

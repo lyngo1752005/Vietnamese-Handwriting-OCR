@@ -1,4 +1,4 @@
-"""Detection vùng chữ bằng PaddleOCR PP-OCRv5 Server Detection.
+"""Detection vùng chữ bằng PaddleOCR PP-OCRv5 Mobile Detection.
 
 Hàm công khai:
     phat_hien_vung_chu(anh_dau_vao, mo_hinh=None) -> pandas.DataFrame
@@ -43,7 +43,7 @@ def tai_mo_hinh_detection(device="cpu"):
     if _mo_hinh_detection is None:
         from paddleocr import TextDetection
         _mo_hinh_detection = TextDetection(
-            model_name="PP-OCRv5_server_det",
+            model_name="PP-OCRv5_mobile_det",
             device=device,
             enable_mkldnn=False
         )
