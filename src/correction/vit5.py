@@ -9,12 +9,21 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 from src.correction.protection import (
     _VIET_LOWER,
     _VIET_UPPER,
-    auto_detect_protected_terms,
+    expand_official_abbreviations,
     protect_text,
-    restore_text,
 )
 
-MODEL_NAME = Path("models") / "vit5_oof_v1_best"
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_MODEL_CANDIDATES = (
+    _PROJECT_ROOT / "models" / "vit5_oof_v4_best",
+    _PROJECT_ROOT / "models" / "vit5_oof_v3_best",
+    _PROJECT_ROOT / "models" / "vit5_oof_v2_best",
+    _PROJECT_ROOT / "models" / "vit5_oof_v1_best",
+)
+MODEL_NAME = next(
+    (path for path in _MODEL_CANDIDATES if (path / "config.json").is_file()),
+    _MODEL_CANDIDATES[-1],
+)
 
 
 def _strip_diacritics(text: str) -> str:
@@ -70,9 +79,13 @@ class ControlledCorrector:
                 raise FileNotFoundError(
                     "Khong tim thay mo hinh tai: " + str(self.model_name)
                 )
+            # Colab's newer Transformers can save the tokenizer as tokenizer.json
+            # without spiece.model. Use the fast tokenizer in that case; the
+            # original v1 checkpoint still loads its SentencePiece tokenizer.
+            has_fast_tokenizer = (self.model_name / "tokenizer.json").is_file()
             self.tokenizer = AutoTokenizer.from_pretrained(
                 str(self.model_name),
-                use_fast=False,
+                use_fast=has_fast_tokenizer,
                 local_files_only=True,
             )
             self.model = AutoModelForSeq2SeqLM.from_pretrained(
@@ -259,6 +272,16 @@ class ControlledCorrector:
                     out_chunks.append(orig_seg)
                     continue
 
+                source_terms = re.findall(r"[A-Za-zĐđ]+(?:\.[A-Za-zĐđ]+)*", orig_seg)
+                is_acronym_expansion = (
+                    source_terms
+                    and all(len(term) >= 2 and term.isupper() for term in source_terms)
+                    and len(cand_words) > len(orig_words)
+                )
+                if is_acronym_expansion:
+                    out_chunks.append(cand_seg)
+                    continue
+
                 o_clean = orig_seg.strip()
                 c_clean = cand_seg.strip()
                 char_sim = difflib.SequenceMatcher(
@@ -268,16 +291,16 @@ class ControlledCorrector:
                     None, _strip_diacritics(o_clean), _strip_diacritics(c_clean), autojunk=False
                 ).ratio()
 
-                # Chặn thay thế bằng từ khác hoàn toàn mặt chữ (vd: "khánh" -> "Xuân"),
-                # nhưng vẫn cho phép sửa lỗi nét OCR trên từ ngắn (vd: "lục" -> "học", "mó" -> "nó").
+                # Keep TrOCR words when ViT5 proposes a weakly related alternative.
+                # Approved expansions are applied before generation and protected
+                # above, so a stricter threshold here does not block them.
                 max_len = max(len(o_clean), len(c_clean))
-                if max_len >= 4 and char_sim < 0.35 and base_sim < 0.42:
+                if max_len >= 4 and char_sim < 0.65 and base_sim < 0.65:
                     out_chunks.append(orig_seg)
                 elif max_len < 4 and char_sim == 0.0 and base_sim == 0.0:
                     out_chunks.append(orig_seg)
                 else:
                     out_chunks.append(cand_seg)
-
             elif op == "insert":
                 # Không chèn vào giữa cụm được bảo vệ và không chèn quá 1 từ mới
                 if overlaps_protected(span_start, span_start + 1):
@@ -303,7 +326,7 @@ class ControlledCorrector:
         protected_numbers=None,
         protected_names=None,
         protected_abbreviations=None,
-        similarity_threshold: float = 0.55,
+        similarity_threshold: float = 0.40,
     ):
         """
         Hiệu chỉnh văn bản OCR bằng ViT5 theo TỪNG DÒNG (khớp định dạng train oof_v1):
@@ -324,12 +347,12 @@ class ControlledCorrector:
         faithful_text = self.normalize_text(faithful_text)
 
         # 1. Tự động phát hiện + gộp với từ khóa người dùng nhập (nếu có)
-        auto_terms = auto_detect_protected_terms(faithful_text)
-        merged_numbers = _merge_unique_terms(auto_terms["numbers"], protected_numbers)
-        merged_names = _merge_unique_terms(auto_terms["names"], protected_names)
-        merged_abbrs = _merge_unique_terms(
-            auto_terms["abbreviations"], protected_abbreviations
-        )
+        # OCR output is not ground truth. Automatically detected names, numbers,
+        # and acronyms may themselves be OCR errors; protect only terms explicitly
+        # confirmed by the user.
+        merged_numbers = _merge_unique_terms(protected_numbers)
+        merged_names = _merge_unique_terms(protected_names)
+        merged_abbrs = _merge_unique_terms(protected_abbreviations)
 
         parts, replacements = protect_text(
             faithful_text,
@@ -354,28 +377,34 @@ class ControlledCorrector:
                 continue
 
             non_empty_lines += 1
-            candidate = self.generate_correction(line)
+            model_input, abbreviation_terms = expand_official_abbreviations(line)
+            candidate = self.generate_correction(model_input)
             if not candidate or not candidate.strip():
                 validation_errors.append({
                     "line": line_idx,
                     "type": "empty_output",
                     "original": line,
                 })
-                final_lines.append(line)
+                final_lines.append(model_input)
                 continue
 
-            filtered = self._filter_line_edits(line, candidate, all_protected_terms)
+            line_protected_terms = _merge_unique_terms(
+                all_protected_terms, abbreviation_terms
+            )
+            filtered = self._filter_line_edits(model_input, candidate, line_protected_terms)
             line_errors = []
 
             # Kiểm tra bảo vệ trên từng dòng
             _, line_repls = protect_text(
-                line,
+                model_input,
                 protected_numbers=merged_numbers,
                 protected_names=merged_names,
-                protected_abbreviations=merged_abbrs,
+                protected_abbreviations=_merge_unique_terms(
+                    merged_abbrs, abbreviation_terms
+                ),
             )
             prot_errs = self.validate_protected_terms(
-                line,
+                model_input,
                 filtered,
                 {str(i): t for i, t in enumerate(line_repls)},
             )
@@ -383,12 +412,12 @@ class ControlledCorrector:
                 line_errors.append({"line": line_idx, **err})
 
             # Kiểm tra lặp liên tiếp trên từng dòng
-            rep_errs = self.validate_repeated_words(line, filtered)
+            rep_errs = self.validate_repeated_words(model_input, filtered)
             for err in rep_errs:
                 line_errors.append({"line": line_idx, "type": "repeated_word", **err})
 
             # Kiểm tra tương đồng mức ký tự trên từng dòng
-            line_sim = self.calculate_similarity(line, filtered)
+            line_sim = self.calculate_similarity(model_input, filtered)
             if line_sim < similarity_threshold:
                 line_errors.append({
                     "line": line_idx,
@@ -400,7 +429,7 @@ class ControlledCorrector:
 
             if line_errors:
                 validation_errors.extend(line_errors)
-                final_lines.append(line)
+                final_lines.append(model_input)
             else:
                 accepted_lines += 1
                 final_lines.append(filtered)
@@ -414,10 +443,16 @@ class ControlledCorrector:
             corrected_text,
             protected_numbers=merged_numbers,
             protected_names=merged_names,
-            protected_abbreviations=merged_abbrs,
+            protected_abbreviations=_merge_unique_terms(
+                merged_abbrs,
+                *(
+                    expand_official_abbreviations(line)[1]
+                    for line in faithful_text.split("\n")
+                ),
+            ),
         )
 
-        correction_applied = accepted_lines > 0 and non_empty_lines > 0
+        correction_applied = corrected_text != faithful_text
         if correction_applied:
             if validation_errors:
                 message = (

@@ -33,6 +33,23 @@ _TITLE_PHRASE_RE = re.compile(
     rf"(?![{_VIET_UPPER}{_VIET_LOWER}\d])"
 )
 
+# Official abbreviations have exact, stable expansions. OCR spelling errors are
+# handled by the trained corrector, not added to this small abbreviation table.
+ABBREVIATION_EXPANSIONS = {
+    "UBND": "Ủy ban nhân dân",
+    "TP.HCM": "Thành phố Hồ Chí Minh",
+}
+
+
+def expand_official_abbreviations(text: str) -> tuple[str, list[str]]:
+    """Expand confirmed official acronyms and return expansions to protect."""
+    protected = []
+    for abbreviation, expansion in ABBREVIATION_EXPANSIONS.items():
+        pattern = re.compile(rf"(?<!\w){re.escape(abbreviation)}(?!\w)")
+        text, count = pattern.subn(lambda _match, value=expansion: value, text)
+        if count:
+            protected.append(expansion)
+    return text, protected
 
 def _dedupe_preserve_order(items):
     seen = set()
@@ -49,7 +66,11 @@ def _dedupe_preserve_order(items):
 
 
 def auto_detect_protected_terms(text: str) -> dict[str, list[str]]:
-    """Tự động phát hiện số, chữ viết tắt in hoa và tên riêng tiếng Việt phổ biến."""
+    """Return possible protected terms for review, not automatic confirmation.
+
+    OCR may misread a number, name, or acronym. Callers should pass a term to
+    ``protect_text`` only after the user confirms it must remain unchanged.
+    """
     if not isinstance(text, str) or not text.strip():
         return {"numbers": [], "abbreviations": [], "names": []}
 
