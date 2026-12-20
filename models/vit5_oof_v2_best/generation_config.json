@@ -1,0 +1,11 @@
+{
+  "decoder_start_token_id": 0,
+  "early_stopping": true,
+  "eos_token_id": [
+    1
+  ],
+  "max_length": 512,
+  "num_beams": 4,
+  "pad_token_id": 0,
+  "transformers_version": "5.27.1"
+}
