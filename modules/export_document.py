@@ -203,10 +203,10 @@ def xuat_pdf(cac_doan, duong_dan, tieu_de=None):
                 f"{dong_hien_tai} {tu}".strip()
             )
 
-            do_rong = fitz.get_text_length(
+            font = fitz.Font(fontfile=str(duong_dan_font))
+
+            do_rong = font.text_length(
                 dong_thu,
-                fontname="DejaVuSans",
-                fontfile=str(duong_dan_font),
                 fontsize=fontsize
             )
 
