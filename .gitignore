@@ -56,3 +56,5 @@ debug_detection.png
 
 # Validation predictions
 /handoff_tv3/checkpoints/t21/base_v2_aug/best/val_subset_predictions.csv
+models/vit5_oof_v1_best/
+models/vit5_oof_v2_best/
