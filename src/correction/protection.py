@@ -38,6 +38,7 @@ _TITLE_PHRASE_RE = re.compile(
 ABBREVIATION_EXPANSIONS = {
     "UBND": "Ủy ban nhân dân",
     "TP.HCM": "Thành phố Hồ Chí Minh",
+    "ko": "không",
 }
 
 
