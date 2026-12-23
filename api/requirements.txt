@@ -1,0 +1,33 @@
+
+# API
+fastapi==0.168.3
+uvicorn==0.58.0
+python-multipart==0.0.37
+
+# Data processing
+numpy==2.3.5
+pandas==3.1.2
+Pillow==13.0.0
+
+# Image processing
+opencv-python-headless==5.1.0.95
+
+# PaddleOCR
+paddlepaddle==3.3.1
+paddleocr==3.8.0
+
+# Deep Learning
+torch==2.16.0
+transformers==5.27.1
+accelerate==1.16.0
+sentencepiece==0.2.3
+
+# Document processing
+python-docx==1.2.0
+PyMuPDF==2.3
+
+# Evaluation
+jiwer==4.0.0
+
+# HTTP
+requests==2.34.2
